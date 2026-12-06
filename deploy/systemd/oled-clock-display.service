@@ -1,0 +1,18 @@
+[Unit]
+Description=OLED Clock Display
+After=systemd-udev-settle.service
+
+[Service]
+Type=simple
+User=admin
+SupplementaryGroups=i2c
+WorkingDirectory=/home/admin/clock
+# Settings are read from /home/admin/clock/clock.conf
+ExecStart=/home/admin/clock/.venv/bin/python /home/admin/clock/clock_oled_display_service.py
+Restart=on-failure
+RestartSec=3
+# Exit code 2 = configuration error: do not restart until clock.conf is fixed
+RestartPreventExitStatus=2
+
+[Install]
+WantedBy=multi-user.target

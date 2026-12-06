@@ -1,0 +1,137 @@
+#!/bin/sh
+# SSH login summary for the Raspberry Pi Zero W clock.
+# Installed as /etc/update-motd.d/20-clock-status and run by pam_motd
+# at every login.
+
+SERVICES="oled-clock-display led-clock-sync-status dcf77-time-decoder"
+
+# ANSI terminal colors.
+ESC=$(printf '\033')
+BOLD="${ESC}[1m"
+TITLE="${ESC}[1;36m"     # bold cyan
+GREEN="${ESC}[1;32m"
+ORANGE="${ESC}[1;33m"    # yellow is the closest terminal color to orange
+RED="${ESC}[1;31m"
+DIM="${ESC}[2m"
+RESET="${ESC}[0m"
+
+# Print a service name and its state, with states aligned in one column.
+service_state() {
+    if [ "$(systemctl show -p LoadState --value "$1")" = "not-found" ]; then
+        printf '  %-24s %snot installed%s' "$1" "$DIM" "$RESET"
+        return
+    fi
+
+    state=$(systemctl is-active "$1")
+    case "$state" in
+        active)               color=$GREEN ;;
+        activating|reloading) color=$ORANGE ;;
+        *)                    color=$RED ;;
+    esac
+    printf '  %-24s %s%s%s' "$1" "$color" "$state" "$RESET"
+}
+
+# Print a line inside a star border, accounting for invisible ANSI colors.
+TEXT_WIDTH=76
+print_border() {
+    printf '%*s\n' "$((TEXT_WIDTH + 4))" '' | tr ' ' '*'
+}
+
+print_line() {
+    # Remove color codes only for calculating the visible line length.
+    plain=$(printf '%s' "$1" | sed "s/${ESC}\[[0-9;]*m//g")
+    padding=$((TEXT_WIDTH - ${#plain}))
+    [ "$padding" -lt 0 ] && padding=0
+    printf '* %s%*s *\n' "$1" "$padding" ''
+}
+
+# Align short LED labels, separating each label from its explanation.
+led_description() {
+    label=$1
+    description=$2
+    color=$3
+    print_line "$(printf '    %s%-8s%s - %s' "$color" "$label" "$RESET" "$description")"
+}
+
+# Print a file/path with its label aligned like the LED entries.
+file_description() {
+    print_line "$(printf '    %-8s - %s' "$1" "$2")"
+}
+
+# Print a command name and its explanation in aligned columns.
+command_description() {
+    print_line "$(printf '    %-11s - %s' "$1" "$2")"
+}
+
+# The source displayed below is based on recent synchronization markers,
+# not timedatectl's NTPSynchronized flag (which can remain yes offline).
+NTP_SYNC_TIMEOUT=7200       # 2 hours
+DCF77_SYNC_TIMEOUT=36000    # 10 hours
+NTP_SYNC_FILE=/run/systemd/timesync/synchronized
+DCF77_SYNC_FILE=/home/admin/clock/dcf77synchronized
+
+# Print the file's Unix modification timestamp, or nothing if missing.
+file_mtime() {
+    [ -f "$1" ] && stat -c '%Y' "$1" 2>/dev/null
+}
+
+# Check if a synchronization marker is not older than its timeout.
+# A future timestamp is not accepted (the system clock may be wrong).
+is_recent() {
+    [ -n "$1" ] || return 1
+    age=$((now - $1))
+    [ "$age" -ge 0 ] && [ "$age" -le "$2" ]
+}
+
+# Format the marker time in the Raspberry Pi's local timezone.
+format_sync_time() {
+    if [ -n "$1" ]; then
+        date -d "@$1" '+%d %b %Y %H:%M:%S %Z'
+    else
+        printf 'never\n'
+    fi
+}
+
+now=$(date +%s)
+ntp_mtime=$(file_mtime "$NTP_SYNC_FILE")
+dcf_mtime=$(file_mtime "$DCF77_SYNC_FILE")
+
+if is_recent "$ntp_mtime" "$NTP_SYNC_TIMEOUT"; then
+    sync_source="${GREEN}NTP${RESET}"
+elif is_recent "$dcf_mtime" "$DCF77_SYNC_TIMEOUT"; then
+    sync_source="${ORANGE}DCF77${RESET}"
+else
+    sync_source="${RED}No recent sync${RESET}"
+fi
+
+printf '\n'
+print_border
+print_line "${TITLE}RF DCF Clock${RESET}: shows the time on the OLED, syncs via NTP with DCF77 fallback."
+print_line ""
+print_line "${BOLD}LEDs:${RESET}"
+print_line "  ${BOLD}Time Synchronization Status LED${RESET} (closer to the OLED):"
+led_description "green" "NTP synchronization" "$GREEN"
+led_description "orange" "DCF77 fallback" "$ORANGE"
+led_description "red" "No valid synchronization" "$RED"
+print_line "  ${BOLD}Pi Status LED${RESET} (above the shutdown button):"
+led_description "on" "Pi running" "$GREEN"
+led_description "flicker" "SD card activity" "$GREEN"
+led_description "off" "Pi shut down" ""
+print_line "${BOLD}Services:${RESET}"
+for service in $SERVICES; do
+    print_line "$(service_state "$service")"
+done
+print_line "${BOLD}Time sync:${RESET}"
+file_description "source" "$sync_source"
+file_description "last NTP" "$(format_sync_time "$ntp_mtime")"
+file_description "last DCF" "$(format_sync_time "$dcf_mtime")"
+file_description "time" "$(date '+%d %b %Y %H:%M:%S %Z')"
+print_line "${BOLD}Files:${RESET}"
+file_description "app" "/home/admin/clock"
+file_description "units" "/etc/systemd/system"
+print_line "${BOLD}Commands:${RESET}"
+command_description "clockstatus" "Show this banner"
+command_description "logs" "journalctl -u <service>"
+print_line ""
+print_border
+printf '\n'

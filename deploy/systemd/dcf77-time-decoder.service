@@ -1,0 +1,20 @@
+[Unit]
+Description=DCF77 Time Decoder
+After=systemd-timesyncd.service
+
+[Service]
+Type=simple
+# Runs as root: setting the system clock needs CAP_SYS_TIME and the
+# hardware RTC (/dev/rtc0) is accessible only by root.
+User=root
+WorkingDirectory=/home/admin/clock
+# Settings are read from /home/admin/clock/clock.conf
+ExecStart=/home/admin/clock/.venv/bin/python /home/admin/clock/dcf77_time_decoder_service.py
+SyslogIdentifier=dcf77-time-decoder
+Restart=on-failure
+RestartSec=3
+# Exit code 2 = configuration error: do not restart until clock.conf is fixed
+RestartPreventExitStatus=2
+
+[Install]
+WantedBy=multi-user.target

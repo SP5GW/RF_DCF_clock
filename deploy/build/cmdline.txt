@@ -1,0 +1,1 @@
+console=serial0,115200 console=tty1 root=PARTUUID=544ce9bd-02 rootfstype=ext4 fsck.repair=yes rootwait ds=nocloud;i=rpi-imager-1794140274245 cfg80211.ieee80211_regdom=PL

@@ -1,0 +1,19 @@
+[Unit]
+Description=Clock Sync Status LED
+After=systemd-timesyncd.service
+
+[Service]
+Type=simple
+User=admin
+SupplementaryGroups=gpio
+WorkingDirectory=/home/admin/clock
+# Settings are read from /home/admin/clock/clock.conf
+ExecStart=/home/admin/clock/.venv/bin/python /home/admin/clock/led_clock_sync_status_service.py
+SyslogIdentifier=led-clock-sync-status
+Restart=on-failure
+RestartSec=3
+# Exit code 2 = configuration error: do not restart until clock.conf is fixed
+RestartPreventExitStatus=2
+
+[Install]
+WantedBy=multi-user.target
