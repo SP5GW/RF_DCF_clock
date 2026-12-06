@@ -136,7 +136,7 @@ The report includes the LED color meanings, the state of all three systemd servi
 clockstatus
 ```
 
-<img src="./docs/references/img/clockstatus_command_printout.webp" alt="Example output of the clockstatus command" width="720">
+<img src="./docs/references/img/clockstatus_command_printout.png" alt="Example output of the clockstatus command" width="720">
 
 ### Configuration File
 
